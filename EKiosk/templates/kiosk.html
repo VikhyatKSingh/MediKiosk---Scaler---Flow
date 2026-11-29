@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>MediKiosk Voice AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .orb-idle {
+            animation: orbFloat 3.5s ease-in-out infinite;
+            box-shadow: 0 0 35px rgba(99, 102, 241, 0.3);
+        }
+
+        .orb-speaking {
+            animation: orbSpeaking 1.2s ease-in-out infinite alternate;
+            box-shadow: 0 0 50px rgba(124, 58, 237, 0.6);
+        }
+
+        .orb-listening {
+            animation: orbListening 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+            box-shadow: 0 0 60px rgba(239, 68, 68, 0.65);
+        }
+
+        .orb-thinking {
+            animation: orbSpin 2s linear infinite;
+            box-shadow: 0 0 40px rgba(245, 158, 11, 0.4);
+        }
+
+        @keyframes orbFloat {
+
+            0%,
+            100% {
+                transform: translateY(0) scale(1);
+            }
+
+            50% {
+                transform: translateY(-6px) scale(1.03);
+            }
+        }
+
+        @keyframes orbSpeaking {
+            0% {
+                transform: scale(1);
+            }
+
+            100% {
+                transform: scale(1.13);
+            }
+        }
+
+        @keyframes orbListening {
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.14);
+            }
+        }
+
+        @keyframes orbSpin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .wave-bar {
+            flex: 1 1 3px;
+            max-width: 6px;
+            height: 5px;
+            min-height: 4px;
+            background: linear-gradient(180deg, #fb7185, #e11d48);
+            border-radius: 999px;
+            opacity: .82;
+            transition: height 65ms ease, opacity 65ms ease;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: .01ms !important;
+                transition-duration: .01ms !important;
+            }
+        }
+
+        button {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #questionText {
+            overflow-wrap: anywhere;
+        }
+
+        #optionsContainer button {
+            min-height: 48px;
+        }
+
+        #summaryText {
+            overflow-wrap: anywhere;
+        }
+
+        .pop-card {
+            animation: popCard 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes popCard {
+            from {
+                opacity: 0;
+                transform: translateY(12px) scale(0.97);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+    </style>
+</head>
+
+<body
+    class="bg-slate-100 flex items-center justify-center min-h-screen sm:p-4 selection:bg-indigo-500 selection:text-white">
+
+    <form id="csrf-form" class="hidden">{% csrf_token %}</form>
+
+    <main
+        class="w-full max-w-xl bg-white min-h-screen sm:min-h-0 sm:h-[92vh] sm:rounded-[2rem] shadow-[0_24px_80px_rgba(15,23,42,.14)] flex flex-col overflow-hidden relative border border-slate-200/80">
+
+        <!-- One-Tap Browser Audio & Mic Permission Screen -->
+        <div id="startModal"
+            class="absolute inset-0 bg-white/95 backdrop-blur-xl z-50 flex flex-col items-center justify-center p-7 sm:p-10 text-center gap-6">
+            <div
+                class="w-24 h-24 rounded-[2rem] bg-gradient-to-br from-indigo-50 to-violet-100 border border-indigo-100 flex items-center justify-center text-4xl shadow-sm">
+                🩺
+            </div>
+            <div class="space-y-2 max-w-xs">
+                <h2 class="text-2xl font-extrabold tracking-tight text-slate-900">MediKiosk Voice AI</h2>
+                <p class="text-sm text-slate-500 leading-6">
+                    The assistant will ask questions aloud, automatically listen, and
+                    progress when you pause.
+                </p>
+                
+                <!-- Multilingual reassurance -->
+                <div class="mt-4 w-full rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4 text-left">
+                    <div class="flex items-start gap-3">
+                        <div
+                            class="w-9 h-9 shrink-0 rounded-xl bg-white border border-indigo-100 flex items-center justify-center text-lg">
+                            🌐
+                        </div>
+                
+                        <div class="space-y-1">
+                            <p class="text-sm font-bold text-indigo-950">
+                                Speak in the language you're comfortable with
+                            </p>
+                
+                            <p class="text-xs text-indigo-800 leading-5">
+                                You can speak naturally in your preferred language.
+                                Hindi, Marathi, Kannada, Telugu, Tamil, Punjabi,
+                                Bengali, English and more.
+                            </p>
+                
+                            <p class="text-[11px] font-medium text-indigo-500 pt-1">
+                                No language selection needed.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            <button id="startSessionBtn" type="button"
+                class="w-full max-w-xs bg-indigo-600 hover:bg-indigo-700 active:scale-[.98] text-white font-bold py-4 px-6 rounded-2xl text-sm shadow-lg shadow-indigo-200 transition focus:outline-none focus:ring-4 focus:ring-indigo-200">
+                Start Voice Consultation
+            </button>
+        </div>
+
+        <!-- Header -->
+        <header class="px-4 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white z-10">
+            <div class="flex items-center gap-3">
+                <div
+                    class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-50 to-violet-100 border border-indigo-100 flex items-center justify-center text-indigo-600 font-extrabold text-lg">
+                    🩺
+                </div>
+                <div>
+                    <h1 class="text-sm font-bold text-slate-900 tracking-tight leading-tight">MediKiosk</h1>
+                    <p class="text-[11px] text-indigo-600 font-medium">Automatic Voice Triage</p>
+                </div>
+            </div>
+
+            <span id="stepBadge"
+                class="text-xs font-semibold px-3 py-1 bg-indigo-50 text-indigo-600 border border-indigo-100 rounded-full">
+                Step 1 of 10
+            </span>
+        </header>
+
+        <!-- Center Screen Content -->
+        <section
+            class="flex-1 flex flex-col items-center justify-start gap-6 sm:gap-7 p-4 sm:p-7 overflow-y-auto bg-gradient-to-b from-slate-50 via-white to-indigo-50/40">
+
+            <!-- Orb Visualizer -->
+            <div class="flex flex-col items-center justify-center pt-2 w-full">
+                <div class="relative flex items-center justify-center w-40 h-40">
+                    <div id="orbGlow"
+                        class="absolute inset-0 rounded-full bg-indigo-500 opacity-20 blur-xl transition-all duration-500">
+                    </div>
+                    <div id="aiOrb"
+                        class="w-28 h-28 rounded-full bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-500 flex items-center justify-center transition-all duration-500 orb-idle ring-8 ring-indigo-50">
+                        <span id="orbIcon" class="text-3xl">✨</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 mt-3">
+                    <div id="voiceWaves"
+                        class="hidden items-center justify-center gap-[3px] h-12 w-full max-w-[280px] rounded-2xl bg-rose-50/70 border border-rose-100 px-4 py-2"
+                        role="img" aria-label="Live microphone audio level">
+                        <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span
+                            class="wave-bar"></span><span class="wave-bar"></span>
+                        <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span
+                            class="wave-bar"></span><span class="wave-bar"></span>
+                        <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span
+                            class="wave-bar"></span><span class="wave-bar"></span>
+                        <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span
+                            class="wave-bar"></span><span class="wave-bar"></span>
+                        <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span
+                            class="wave-bar"></span><span class="wave-bar"></span>
+                    </div>
+                    <p id="orbStatus" class="text-xs font-bold text-slate-500 tracking-wide uppercase">AI is ready</p>
+                </div>
+            </div>
+
+            <!-- Question Box -->
+            <div id="questionContainer" class="w-full pop-card my-2">
+                <div
+                    class="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-[0_8px_28px_rgba(15,23,42,.05)] space-y-2">
+                    <p class="text-[11px] font-extrabold text-indigo-600 uppercase tracking-[.16em]">OPD Assessment</p>
+                    <h2 id="questionText" class="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
+                        Starting session...
+                    </h2>
+                </div>
+            </div>
+
+            <!-- Touch Options (Fallback) -->
+            <div id="optionsContainer" class="w-full space-y-2.5 pop-card">
+                <!-- Option pills populated dynamically -->
+            </div>
+
+            <!-- Doctor Summary Screen (Final Turn) -->
+            <div id="summaryContainer" class="hidden w-full space-y-3 pop-card">
+                <div class="p-4 sm:p-5 bg-indigo-50 border border-indigo-200 rounded-2xl">
+                    <div
+                        class="flex items-center gap-2 text-indigo-900 font-bold text-xs uppercase tracking-wider mb-2">
+                        📋 Physician Handover Sheet (&lt; 2 min review)
+                    </div>
+                    <pre id="summaryText"
+                        class="text-xs font-sans text-slate-800 whitespace-pre-wrap leading-relaxed bg-white p-3.5 rounded-xl border border-indigo-100 shadow-inner max-h-64 overflow-y-auto"></pre>
+                </div>
+                <button onclick="location.reload()"
+                    class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3.5 rounded-2xl text-xs transition shadow-sm">
+                    Start New Consultation
+                </button>
+            </div>
+
+        </section>
+
+        <!-- Footer Control -->
+        <footer id="footerControls"
+            class="p-4 sm:px-6 bg-white border-t border-slate-100 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <p class="text-xs font-semibold text-slate-600">Continuous voice mode</p>
+            </div>
+            <button id="manualMicToggle"
+                class="text-xs sm:text-sm text-indigo-700 hover:text-indigo-900 font-bold bg-indigo-50 border border-indigo-100 px-4 py-2.5 rounded-xl transition focus:outline-none focus:ring-4 focus:ring-indigo-100">
+                Restart Listening
+            </button>
+        </footer>
+
+    </main>
+
+    <script>
+        
+            function getCSRFToken() {
+                return document.querySelector('[name=csrfmiddlewaretoken]')?.value || "";
+            }
+
+            const API = {
+                triage: "/api/voice-triage/",
+                stt: "/api/stt/",
+                tts: "/api/tts/"
+            };
+
+            const startModal = document.getElementById("startModal");
+            const startSessionBtn = document.getElementById("startSessionBtn");
+            const aiOrb = document.getElementById("aiOrb");
+            const orbIcon = document.getElementById("orbIcon");
+            const orbStatus = document.getElementById("orbStatus");
+            const orbGlow = document.getElementById("orbGlow");
+            const voiceWaves = document.getElementById("voiceWaves");
+            const stepBadge = document.getElementById("stepBadge");
+            const questionText = document.getElementById("questionText");
+            const optionsContainer = document.getElementById("optionsContainer");
+            const summaryContainer = document.getElementById("summaryContainer");
+            const summaryText = document.getElementById("summaryText");
+            const manualMicToggle = document.getElementById("manualMicToggle");
+
+            let currentLang = "hi-IN";
+            let consultationStarted = false;
+            let consultationComplete = false;
+            let isProcessing = false;
+
+            
+
+            function setOrbState(state) {
+                aiOrb.className =
+                    "w-28 h-28 rounded-full flex items-center justify-center transition-all duration-500";
+
+                voiceWaves.classList.add("hidden");
+                voiceWaves.classList.remove("flex");
+
+                if (state === "idle") {
+                    aiOrb.classList.add(
+                        "orb-idle", "bg-gradient-to-tr",
+                        "from-purple-600", "via-indigo-600", "to-blue-500"
+                    );
+                    orbGlow.className =
+                        "absolute inset-0 rounded-full bg-indigo-500 opacity-20 blur-xl";
+                    orbIcon.innerText = "✨";
+                    orbStatus.innerText = "AI is ready";
+                    orbStatus.className =
+                        "text-xs font-bold text-slate-500 tracking-wide uppercase";
+                }
+
+                if (state === "speaking") {
+                    aiOrb.classList.add(
+                        "orb-speaking", "bg-gradient-to-tr",
+                        "from-indigo-600", "via-purple-500", "to-pink-500"
+                    );
+                    orbGlow.className =
+                        "absolute inset-0 rounded-full bg-purple-500 opacity-40 blur-2xl";
+                    orbIcon.innerText = "🗣️";
+                    orbStatus.innerText = "Doctor is speaking...";
+                    orbStatus.className =
+                        "text-xs font-bold text-purple-600 tracking-wide uppercase";
+                }
+
+                if (state === "listening") {
+                    aiOrb.classList.add(
+                        "orb-listening", "bg-gradient-to-tr",
+                        "from-red-500", "to-pink-600"
+                    );
+                    orbGlow.className =
+                        "absolute inset-0 rounded-full bg-red-500 opacity-50 blur-2xl";
+                    orbIcon.innerText = "🎙️";
+                    orbStatus.innerText = "Listening · Speak naturally";
+                    orbStatus.className =
+                        "text-xs font-bold text-red-500 tracking-wide uppercase";
+
+                    voiceWaves.classList.remove("hidden");
+                    voiceWaves.classList.add("flex");
+                }
+
+                if (state === "thinking") {
+                    aiOrb.classList.add(
+                        "orb-thinking", "bg-gradient-to-tr",
+                        "from-amber-500", "to-indigo-600"
+                    );
+                    orbGlow.className =
+                        "absolute inset-0 rounded-full bg-amber-500 opacity-30 blur-xl";
+                    orbIcon.innerText = "⏳";
+                    orbStatus.innerText = "Analyzing response...";
+                    orbStatus.className =
+                        "text-xs font-bold text-amber-600 tracking-wide uppercase";
+                }
+            }
+
+            async function apiRequest(url, options = {}) {
+                const response = await fetch(url, {
+                    ...options,
+                    headers: {
+                        "X-CSRFToken": getCSRFToken(),
+                        ...(options.headers || {})
+                    }
+                });
+
+                const contentType = response.headers.get("content-type") || "";
+
+                let data;
+
+                if (contentType.includes("application/json")) {
+                    data = await response.json();
+                } else {
+                    data = { error: await response.text() };
+                }
+
+                if (!response.ok) {
+                    throw new Error(data.error || `Server error: ${response.status}`);
+                }
+
+                return data;
+            }
+
+            class ContinuousVoiceAssistant {
+                constructor() {
+                    this.audioContext = null;
+                    this.analyser = null;
+                    this.microphoneStream = null;
+                    this.mediaRecorder = null;
+                    this.audioChunks = [];
+                    this.currentAudio = null;
+                    this.silenceTimer = null;
+                    this.animationFrame = null;
+
+                    this.isListening = false;
+                    this.hasSpoken = false;
+
+                    this.SILENCE_THRESHOLD = 15;
+                    this.SILENCE_DURATION = 1600;
+                }
+
+                async initAudioContext() {
+                    if (!this.audioContext) {
+                        const AudioContextClass =
+                            window.AudioContext || window.webkitAudioContext;
+
+                        if (!AudioContextClass) {
+                            throw new Error("Your browser does not support audio.");
+                        }
+
+                        this.audioContext = new AudioContextClass();
+                    }
+
+                    if (this.audioContext.state === "suspended") {
+                        await this.audioContext.resume();
+                    }
+                }
+
+                async startListening() {
+                    if (
+                        this.isListening ||
+                        isProcessing ||
+                        consultationComplete
+                    ) return;
+
+                    try {
+                        await this.initAudioContext();
+
+                        if (this.currentAudio) {
+                            this.currentAudio.pause();
+                            this.currentAudio = null;
+                        }
+
+                        if (!navigator.mediaDevices?.getUserMedia) {
+                            throw new Error("Microphone requires HTTPS or localhost.");
+                        }
+
+                        this.microphoneStream =
+                            await navigator.mediaDevices.getUserMedia({
+                                audio: {
+                                    echoCancellation: true,
+                                    noiseSuppression: true,
+                                    autoGainControl: true
+                                }
+                            });
+
+                        let mimeType = "";
+
+                        if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+                            mimeType = "audio/webm;codecs=opus";
+                        } else if (MediaRecorder.isTypeSupported("audio/webm")) {
+                            mimeType = "audio/webm";
+                        } else if (MediaRecorder.isTypeSupported("audio/mp4")) {
+                            mimeType = "audio/mp4";
+                        }
+
+                        this.mediaRecorder = mimeType
+                            ? new MediaRecorder(this.microphoneStream, { mimeType })
+                            : new MediaRecorder(this.microphoneStream);
+
+                        this.audioChunks = [];
+
+                        this.mediaRecorder.ondataavailable = (event) => {
+                            if (event.data.size > 0) {
+                                this.audioChunks.push(event.data);
+                            }
+                        };
+
+                        const source = this.audioContext.createMediaStreamSource(
+                            this.microphoneStream
+                        );
+
+                        this.analyser = this.audioContext.createAnalyser();
+                        this.analyser.fftSize = 256;
+                        source.connect(this.analyser);
+
+                        this.mediaRecorder.start();
+
+                        this.isListening = true;
+                        this.hasSpoken = false;
+
+                        setOrbState("listening");
+                        this.monitorAudioLevels();
+
+                    } catch (error) {
+                        console.error("Microphone error:", error);
+                        this.cleanupMicrophone();
+                        showError(error.message);
+                    }
+                }
+
+                monitorAudioLevels() {
+                    if (!this.isListening || !this.analyser) return;
+
+                    const data = new Uint8Array(this.analyser.frequencyBinCount);
+
+                    this.analyser.getByteFrequencyData(data);
+
+                    const volume =
+                        data.reduce((sum, value) => sum + value, 0) / data.length;
+
+                    const bars = document.querySelectorAll(
+                        "#voiceWaves .wave-bar"
+                    );
+
+                    bars.forEach((bar, index) => {
+                        const bin = Math.floor(
+                            index / bars.length * data.length
+                        );
+
+                        const level = data[bin] || volume;
+
+                        const envelope = 0.22 + 0.78 *
+                            Math.sin((index / bars.length) * Math.PI);
+
+                        const height = Math.max(
+                            4,
+                            Math.min(34, 4 + level * 0.34 * envelope)
+                        );
+
+                        bar.style.height = `${height}px`;
+                        bar.style.opacity = `${0.45 + Math.min(level / 180, 0.55)}`;
+                    });
+
+                    if (volume > this.SILENCE_THRESHOLD) {
+                        this.hasSpoken = true;
+
+                        if (this.silenceTimer) {
+                            clearTimeout(this.silenceTimer);
+                            this.silenceTimer = null;
+                        }
+                    } else if (this.hasSpoken && !this.silenceTimer) {
+                        this.silenceTimer = setTimeout(async () => {
+                            this.silenceTimer = null;
+
+                            const text = await this.stopAndTranscribe();
+
+                            if (text && text.trim()) {
+                                await submitAnswer(text);
+                            } else if (!consultationComplete) {
+                                showError("I couldn't understand that. Please try again.");
+                                await this.startListening();
+                            }
+                        }, this.SILENCE_DURATION);
+                    }
+
+                    if (this.isListening) {
+                        this.animationFrame = requestAnimationFrame(
+                            () => this.monitorAudioLevels()
+                        );
+                    }
+                }
+
+                cleanupMicrophone() {
+                    this.isListening = false;
+
+                    if (this.animationFrame) {
+                        cancelAnimationFrame(this.animationFrame);
+                        this.animationFrame = null;
+                    }
+
+                    if (this.silenceTimer) {
+                        clearTimeout(this.silenceTimer);
+                        this.silenceTimer = null;
+                    }
+
+                    if (this.microphoneStream) {
+                        this.microphoneStream.getTracks().forEach(track => track.stop());
+                        this.microphoneStream = null;
+                    }
+                }
+
+                async stopAndTranscribe() {
+                    return new Promise((resolve) => {
+                        if (!this.mediaRecorder || !this.isListening) {
+                            this.cleanupMicrophone();
+                            return resolve("");
+                        }
+
+                        const recorder = this.mediaRecorder;
+
+                        this.isListening = false;
+
+                        if (this.animationFrame) {
+                            cancelAnimationFrame(this.animationFrame);
+                            this.animationFrame = null;
+                        }
+
+                        if (this.silenceTimer) {
+                            clearTimeout(this.silenceTimer);
+                            this.silenceTimer = null;
+                        }
+
+                        recorder.onstop = async () => {
+                            try {
+                                const mimeType = recorder.mimeType || "audio/webm";
+
+                                const extension = mimeType.includes("mp4")
+                                    ? "mp4"
+                                    : "webm";
+
+                                const audioBlob = new Blob(
+                                    this.audioChunks,
+                                    { type: mimeType }
+                                );
+
+                                if (!audioBlob.size) {
+                                    throw new Error("No audio was recorded.");
+                                }
+
+                                const formData = new FormData();
+
+                                formData.append(
+                                    "audio",
+                                    audioBlob,
+                                    `patient_voice.${extension}`
+                                );
+
+                                setOrbState("thinking");
+
+                                const data = await apiRequest(API.stt, {
+                                    method: "POST",
+                                    body: formData
+                                });
+
+                                resolve(data.text || "");
+
+                            } catch (error) {
+                                console.error("STT error:", error);
+                                showError(error.message);
+                                resolve("");
+
+                            } finally {
+                                this.cleanupMicrophone();
+                                this.audioChunks = [];
+                            }
+                        };
+
+                        recorder.stop();
+                    });
+                }
+
+                async speak(text, languageCode = "hi-IN") {
+                    if (!text) return;
+
+                    try {
+                        this.cleanupMicrophone();
+
+                        if (this.currentAudio) {
+                            this.currentAudio.pause();
+                            this.currentAudio = null;
+                        }
+
+                        setOrbState("speaking");
+
+                        const response = await fetch(API.tts, {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "X-CSRFToken": getCSRFToken()
+                            },
+                            body: JSON.stringify({
+                                text: text,
+                                language_code: languageCode
+                            })
+                        });
+
+                        if (!response.ok) {
+                            const error = await response.json().catch(() => ({}));
+                            throw new Error(error.error || "Voice generation failed.");
+                        }
+
+                        const audioBlob = await response.blob();
+                        const audioUrl = URL.createObjectURL(audioBlob);
+
+                        this.currentAudio = new Audio(audioUrl);
+
+                        await new Promise((resolve, reject) => {
+                            this.currentAudio.onended = resolve;
+                            this.currentAudio.onerror = reject;
+                            this.currentAudio.play().catch(reject);
+                        });
+
+                        URL.revokeObjectURL(audioUrl);
+                        this.currentAudio = null;
+
+                    } catch (error) {
+                        console.error("TTS error:", error);
+                        showError(error.message);
+
+                    } finally {
+                        if (!consultationComplete) {
+                            setOrbState("idle");
+                        }
+                    }
+                }
+            }
+
+            const voiceBot = new ContinuousVoiceAssistant();
+
+            function showError(message) {
+                orbStatus.innerText = message || "Something went wrong";
+                orbStatus.className =
+                    "text-xs font-bold text-red-500 tracking-wide";
+
+                console.error(message);
+            }
+
+            async function submitAnswer(answer = null) {
+                if (isProcessing || consultationComplete) return;
+
+                isProcessing = true;
+
+                setOrbState("thinking");
+                optionsContainer.innerHTML = "";
+
+                try {
+                    const data = await apiRequest(API.triage, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(
+                            answer === null ? {} : { response: answer }
+                        )
+                    });
+
+                    handleTurn(data);
+
+                } catch (error) {
+                    console.error("Triage error:", error);
+                    questionText.innerText = "Unable to continue the consultation.";
+                    showError(error.message);
+
+                } finally {
+                    isProcessing = false;
+                }
+            }
+
+            async function handleTurn(data) {
+                currentLang = data.language_detected || "hi-IN";
+
+                if (data.is_complete) {
+                    consultationComplete = true;
+
+                    voiceBot.cleanupMicrophone();
+
+                    if (voiceBot.currentAudio) {
+                        voiceBot.currentAudio.pause();
+                        voiceBot.currentAudio = null;
+                    }
+
+                    setOrbState("idle");
+
+                    stepBadge.innerText = "Completed";
+                    stepBadge.className =
+                        "text-xs font-semibold px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full";
+
+                    document.getElementById("questionContainer").classList.add("hidden");
+                    optionsContainer.classList.add("hidden");
+                    document.getElementById("footerControls").classList.add("hidden");
+
+                    summaryText.innerText = data.summary || "No summary was generated.";
+
+                    summaryContainer.classList.remove("hidden");
+
+                    if (data.spoken_text) {
+                        await voiceBot.speak(data.spoken_text, currentLang);
+                    }
+
+                    return;
+                }
+
+                stepBadge.innerText = `Step ${data.count || 1} of 10`;
+
+                questionText.innerText =
+                    data.question || "Please describe your symptoms.";
+
+                optionsContainer.innerHTML = "";
+
+                (data.options || []).forEach(option => {
+                    const button = document.createElement("button");
+
+                    button.type = "button";
+
+                    button.className =
+                        "w-full text-left px-4 py-3 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-400 rounded-2xl text-xs sm:text-sm font-semibold text-slate-700 transition shadow-sm flex items-center justify-between";
+
+                    const label = document.createElement("span");
+                    label.textContent = option;
+
+                    const arrow = document.createElement("span");
+                    arrow.textContent = "→";
+                    arrow.className = "text-indigo-400 text-sm";
+
+                    button.append(label, arrow);
+
+                    button.addEventListener("click", () => {
+                        submitAnswer(option);
+                    });
+
+                    optionsContainer.appendChild(button);
+                });
+
+                if (data.spoken_text) {
+                    await voiceBot.speak(data.spoken_text, currentLang);
+                }
+
+                if (!consultationComplete) {
+                    await voiceBot.startListening();
+                }
+            }
+
+            // Start consultation
+            startSessionBtn.addEventListener("click", async () => {
+                if (consultationStarted) return;
+
+                startSessionBtn.disabled = true;
+                startSessionBtn.textContent = "Starting consultation...";
+
+                try {
+                    await voiceBot.initAudioContext();
+
+                    if (!navigator.mediaDevices?.getUserMedia) {
+                        throw new Error("Microphone requires HTTPS or localhost.");
+                    }
+
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        audio: true
+                    });
+
+                    stream.getTracks().forEach(track => track.stop());
+
+                    consultationStarted = true;
+                    startModal.classList.add("hidden");
+
+                    // First request initializes the Django session.
+                    await submitAnswer(null);
+
+                } catch (error) {
+                    console.error(error);
+
+                    showError(error.message);
+
+                    const existing = document.getElementById("startError");
+
+                    if (existing) {
+                        existing.textContent = error.message;
+                    } else {
+                        const errorText = document.createElement("p");
+                        errorText.id = "startError";
+                        errorText.className = "text-sm text-red-600 max-w-xs";
+                        errorText.textContent = error.message;
+
+                        startSessionBtn.insertAdjacentElement(
+                            "afterend",
+                            errorText
+                        );
+                    }
+
+                } finally {
+                    startSessionBtn.disabled = false;
+                    startSessionBtn.textContent = "Start Voice Consultation";
+                }
+            });
+
+            // Manual microphone restart
+            manualMicToggle.addEventListener("click", async () => {
+                if (!consultationComplete && !isProcessing) {
+                    await voiceBot.startListening();
+                }
+            });
+
+    </script>
+</body>
+
+</html>
